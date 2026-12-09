@@ -216,6 +216,7 @@ async def perform_serial_dfu(
     on_progress: ProgressCallback | None = None,
     on_log: LogCallback | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    chunk_size: int = 512,
 ) -> None:
     """Flash a Nordic DFU ZIP to an Adafruit nRF52 bootloader over its USB serial port.
 
@@ -230,10 +231,14 @@ async def perform_serial_dfu(
         on_progress: Optional callback with the percentage (0-100) of the image sent.
         on_log: Optional callback for human-readable status messages.
         sleep: The wait used for flash timing; tests replace it.
+        chunk_size: Firmware bytes per data packet (a multiple of 4, at most 512). A port on an
+            ESPHome USB serial proxy needs 64: it passes about 256 bytes per write.
 
     Raises:
         DFUError: If the ZIP is invalid, or the bootloader stops acknowledging.
         FileNotFoundError: If *zip_path* is a local path that does not exist.
     """
     info = zip_path if isinstance(zip_path, DFUZipInfo) else await _load_zip(zip_path)
-    await flash_serial(info, reader, writer, on_progress=on_progress, on_log=on_log, sleep=sleep)
+    await flash_serial(
+        info, reader, writer, on_progress=on_progress, on_log=on_log, sleep=sleep, chunk_size=chunk_size
+    )

@@ -101,6 +101,7 @@ _STOP_DATA_PACKET = 5
 _MODE_APPLICATION = 4
 
 _DATA_CHUNK = 512  # DFU_PACKET_MAX_SIZE in adafruit-nrfutil; the bootloader's RX buffer is 600 bytes
+DEFAULT_CHUNK_SIZE = _DATA_CHUNK
 
 # Flash timing of the nRF52840 the bootloader blocks on, as adafruit-nrfutil allows for it
 # (dfu_transport_serial.py): a page erase takes up to ~90 ms and stalls the CPU, so after the start
@@ -183,6 +184,7 @@ async def flash_serial(
     ack_timeout: float = DEFAULT_ACK_TIMEOUT_S,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> None:
     """Flash an application package to an Adafruit nRF52 bootloader in serial DFU mode.
 
@@ -190,9 +192,18 @@ async def flash_serial(
     (USB ignores it); opening and closing it is the caller's. On return the bootloader has the
     image and resets into it.
 
+    ``chunk_size`` is the firmware carried per data packet: 512 by default, as adafruit-nrfutil
+    sends. A port on an ESPHome USB serial proxy passes about 256 bytes per write, so a packet must
+    stay under that even fully SLIP-escaped: 64 does (150 bytes at most). Measured on a Seeed XIAO
+    nRF52840 (Adafruit bootloader 0.9.2): 512 and 64 are written and activated; with 112 every
+    packet was acknowledged but the image was not activated. Prefer a size that divides 4096.
+
     Raises:
         DFUError: If the bootloader stops acknowledging or the port closes.
+        ValueError: A chunk size that is not a multiple of 4 from 4 to 512.
     """
+    if not (4 <= chunk_size <= _DATA_CHUNK and chunk_size % 4 == 0):
+        raise ValueError(f"chunk_size {chunk_size}: the bootloader takes whole words, 4 to {_DATA_CHUNK} bytes")
     log = on_log or (lambda _msg: None)
     link = _Link(reader, writer, ack_timeout, max_attempts)
     firmware = info.firmware
@@ -203,13 +214,14 @@ async def flash_serial(
 
     await link.send(_word(_INIT_PACKET) + info.init_packet + b"\x00\x00")
 
-    chunks = [firmware[i : i + _DATA_CHUNK] for i in range(0, len(firmware), _DATA_CHUNK)]
+    chunks = [firmware[i : i + chunk_size] for i in range(0, len(firmware), chunk_size)]
     for count, chunk in enumerate(chunks):
         await link.send(_word(_DATA_PACKET) + chunk)
         if on_progress:
             on_progress((count + 1) / len(chunks) * 100)
-        if count % 8 == 0:
-            await sleep(_PAGE_WRITE_S)
+        start, end = count * chunk_size, count * chunk_size + len(chunk)
+        if start % _FLASH_PAGE_SIZE == 0 or start // _FLASH_PAGE_SIZE != (end - 1) // _FLASH_PAGE_SIZE:
+            await sleep(_PAGE_WRITE_S)  # a page begins in this packet: its write stalls the CPU
     await sleep(_PAGE_WRITE_S)
 
     await link.send(_word(_STOP_DATA_PACKET))
