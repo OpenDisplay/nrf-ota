@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/OpenDisplay/nrf-ota/compare/v0.5.0...v0.6.0) (2026-12-09)
+
+
+### Features
+
+* a chunk size for serial DFU, so it fits an ESPHome USB serial proxy ([5fb960a](https://github.com/OpenDisplay/nrf-ota/commit/5fb960a684fd6b9b12df4ab9cb8eb0abad64cd04))
+
 ## [0.5.0](https://github.com/OpenDisplay/nrf-ota/compare/v0.4.0...v0.5.0) (2026-12-09)
 
 
