@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/OpenDisplay/nrf-ota/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* Legacy DFU over the Adafruit bootloader's USB serial port ([0f6d6b2](https://github.com/OpenDisplay/nrf-ota/commit/0f6d6b23df9923e6fdd3228bc4b4908c2f959a02))
+
 ## [0.4.0](https://github.com/OpenDisplay/nrf-ota/compare/v0.3.0...v0.4.0) (2026-06-02)
 
 
