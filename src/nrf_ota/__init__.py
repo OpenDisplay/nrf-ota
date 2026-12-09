@@ -1,4 +1,4 @@
-"""nrf-ota — Nordic Legacy DFU over BLE.
+"""nrf-ota: Nordic Legacy DFU over BLE, and over USB serial to an Adafruit nRF52 bootloader.
 
 Typical usage::
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
@@ -37,11 +37,15 @@ from .scan import (
     scan_for_devices,
     trigger_bootloader,
 )
+from .serial_dfu import SerialReader, SerialWriter, flash_serial
 
 __version__ = "0.4.0"
 
 __all__ = [
     "perform_dfu",
+    "perform_serial_dfu",
+    "SerialReader",
+    "SerialWriter",
     "scan_for_devices",
     "parse_dfu_zip",
     "DFUZipInfo",
@@ -202,3 +206,34 @@ async def perform_dfu(
     except Exception:
         await _safe_disconnect(client)
         raise
+
+
+async def perform_serial_dfu(
+    zip_path: str | DFUZipInfo,
+    reader: SerialReader,
+    writer: SerialWriter,
+    *,
+    on_progress: ProgressCallback | None = None,
+    on_log: LogCallback | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> None:
+    """Flash a Nordic DFU ZIP to an Adafruit nRF52 bootloader over its USB serial port.
+
+    The device must already be in serial DFU (a 1200-baud touch, a double reset, or an app that
+    resets into it), and *reader*/*writer* an open connection to that port; this function neither
+    finds, opens nor closes it, so a local port and a network-proxied one work the same.
+
+    Args:
+        zip_path: Path or HTTP(S) URL to the Nordic DFU ZIP, or a pre-parsed :class:`DFUZipInfo`.
+        reader: Reading half of the connection (``asyncio.StreamReader`` fits).
+        writer: Writing half of the connection (``asyncio.StreamWriter`` fits).
+        on_progress: Optional callback with the percentage (0-100) of the image sent.
+        on_log: Optional callback for human-readable status messages.
+        sleep: The wait used for flash timing; tests replace it.
+
+    Raises:
+        DFUError: If the ZIP is invalid, or the bootloader stops acknowledging.
+        FileNotFoundError: If *zip_path* is a local path that does not exist.
+    """
+    info = zip_path if isinstance(zip_path, DFUZipInfo) else await _load_zip(zip_path)
+    await flash_serial(info, reader, writer, on_progress=on_progress, on_log=on_log, sleep=sleep)
