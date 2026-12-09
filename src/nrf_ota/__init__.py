@@ -39,7 +39,7 @@ from .scan import (
 )
 from .serial_dfu import SerialReader, SerialWriter, flash_serial
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "perform_dfu",
