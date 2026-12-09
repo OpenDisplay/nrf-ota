@@ -199,3 +199,39 @@ async def test_perform_serial_dfu_takes_a_parsed_package() -> None:
     await nrf_ota.perform_serial_dfu(_info(FIRMWARE), device.reader, device, sleep=_no_sleep)
 
     assert b"".join(chunk[4:] for chunk in device.accepted[2:-1]) == FIRMWARE
+
+
+# ── chunk size ───────────────────────────────────────────────────────────────────────────────
+
+
+async def test_flash_sends_data_in_the_chunk_size_given() -> None:
+    """A port on an ESPHome USB serial proxy passes about 256 bytes per write: smaller chunks."""
+    device = FakeBootloader()
+    await flash_serial(_info(FIRMWARE), device.reader, device, sleep=_no_sleep, chunk_size=64)
+
+    data = device.accepted[2:-1]
+    assert all(len(chunk) - 4 <= 64 for chunk in data)
+    assert len(data) == -(-len(FIRMWARE) // 64)
+    assert b"".join(chunk[4:] for chunk in data) == FIRMWARE
+    assert max(len(hci_frame(1, chunk)) for chunk in data) <= 256
+
+
+async def test_flash_pauses_once_per_flash_page_whatever_the_chunk_size() -> None:
+    slept: list[float] = []
+    device = FakeBootloader()
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    await flash_serial(_info(FIRMWARE), device.reader, device, sleep=sleep, chunk_size=64)
+
+    page_pauses = [s for s in slept[1:-2]]  # after the erase wait, before the final waits
+    assert len(page_pauses) == -(-len(FIRMWARE) // 4096)
+
+
+@pytest.mark.parametrize("chunk_size", [0, 6, 516])
+async def test_flash_refuses_a_chunk_size_the_bootloader_cannot_take(chunk_size: int) -> None:
+    """The bootloader writes whole 32-bit words, and its receive buffer holds 512 bytes of data."""
+    device = FakeBootloader()
+    with pytest.raises(ValueError, match="chunk"):
+        await flash_serial(_info(FIRMWARE), device.reader, device, sleep=_no_sleep, chunk_size=chunk_size)
